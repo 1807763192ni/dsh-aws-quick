@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Amazon Quick 账号",
+    "description": "把你自己的 Amazon Quick（AWS Quick / QuickWork）订阅当作模型提供方。插件自己管理桥接进程，用你的账号登录，token 自动续期。",
+    "detail": "docs/DETAIL.md"
+  }
+}

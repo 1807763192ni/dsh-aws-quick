@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Amazon Quick account",
+    "description": "Use your own Amazon Quick (AWS Quick / QuickWork) subscription as a model provider. The plugin runs the bridge itself, signs in with your account, and renews its token automatically.",
+    "detail": "docs/DETAIL.md"
+  }
+}

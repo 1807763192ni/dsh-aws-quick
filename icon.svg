@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Amazon Quick account">
+  <defs>
+    <linearGradient id="aqPanel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3f6fd8"/>
+      <stop offset="1" stop-color="#2b4fa8"/>
+    </linearGradient>
+  </defs>
+  <!-- A rounded chat panel: the account is a conversation surface. -->
+  <rect x="5.5" y="7" width="25" height="19" rx="5" fill="url(#aqPanel)"/>
+  <!-- The tail, drawn as one deliberate notch rather than a speech bubble outline. -->
+  <path d="M11 25.5 L11 31.5 L17 25.5 Z" fill="#2b4fa8"/>
+  <!-- Three answer strokes: text the panel replies with. -->
+  <g fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.92">
+    <path d="M10.5 13.5 H25.5"/>
+    <path d="M10.5 18 H25.5"/>
+    <path d="M10.5 22.5 H19"/>
+  </g>
+  <!-- The badge: a key, meaning the account signs itself in. -->
+  <circle cx="26.5" cy="26" r="5.6" fill="#ffffff"/>
+  <circle cx="26.5" cy="26" r="3.1" fill="#2b4fa8"/>
+  <rect x="27.9" y="25.1" width="4.4" height="1.8" rx="0.9" fill="#2b4fa8"/>
+  <rect x="30.6" y="26.4" width="1.6" height="1.7" rx="0.7" fill="#2b4fa8"/>
+</svg>
