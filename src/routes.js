@@ -55,6 +55,12 @@ function peerIsLoopback(req) {
  * from another origin. Both checks matter: the socket check refuses a
  * remote peer, and the Origin check refuses a page served elsewhere that
  * makes the local browser issue the request (DNS rebinding / CSRF).
+ *
+ * The Origin check compares the whole authority (host and port) with the Host
+ * header, not just the hostname: a page served from another local port is a
+ * different origin, and being on 127.0.0.1 does not make it this settings page.
+ * A request with no Origin header (curl, a same-origin navigation) passes the
+ * first check and is allowed as the user's own tooling.
  */
 function guard(req, res) {
   if (!peerIsLoopback(req)) {
@@ -63,9 +69,11 @@ function guard(req, res) {
   }
   const origin = req.headers.origin
   if (typeof origin === 'string' && origin !== '') {
-    let host = ''
-    try { host = new URL(origin).hostname } catch {}
-    if (host !== 'localhost' && host !== '127.0.0.1' && host !== '[::1]') {
+    let same = false
+    try {
+      same = new URL(origin).host.toLowerCase() === String(req.headers.host ?? '').toLowerCase()
+    } catch {}
+    if (!same) {
       json(res, 403, { error: 'cross-origin requests are not allowed' })
       return false
     }
@@ -104,10 +112,12 @@ function startSignIn({ enterprise, region, log }) {
       onUrl: url => log(`sign-in URL: ${url}`),
       signal: controller.signal,
     })
-    const saved = await login.saveSignIn(result)
-    upsertAccount(saved, { activate: true })
+    // The bridge CLI wrote account.json; the pool keeps its own copy of the
+    // same account fields.
+    const { ok: _ok, url: _url, ...account } = result
+    upsertAccount(account, { activate: true })
     lastSignInError = ''
-    log(`signed in as ${result.email || result.accountId || 'unknown'}`)
+    log(`signed in as ${account.email || account.accountId || 'unknown'}`)
     return result
   })()
   const entry = { promise: job, abort: () => controller.abort(), url: '' }

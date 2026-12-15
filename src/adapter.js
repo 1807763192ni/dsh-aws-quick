@@ -23,28 +23,39 @@ export function llmError(message, code) {
   return error
 }
 
-/** What each Quick mode is, in the selector. */
+/**
+ * What each Quick mode is, in the selector.
+ *
+ * `contextWindow` is the effective budget this route can be trusted with, not
+ * the nominal model capacity. A turn has to fit one Amazon Quick message
+ * (63,000 bytes by default — the bridge's `maxFrameBytes`); whenever the whole
+ * conversation has to be resent (a new thread, a compaction) the bridge
+ * shortens or attaches whatever does not fit. The nominal window is far larger
+ * (the bridge publishes 1M), so 512k/256k made DSH wait far longer than the
+ * frame can carry. 128k is the smallest round number that still leaves DSH's
+ * compaction-basic a working threshold with its default 64k headroom.
+ */
 const MODELS = [
   {
     id: 'smart',
     name: 'Quick Smart',
     description: 'Strongest mode. On most accounts Claude Opus.',
-    contextWindow: 512000,
-    maxTokens: 32000,
+    contextWindow: 128000,
+    maxTokens: 16000,
   },
   {
     id: 'balanced',
     name: 'Quick Balanced',
     description: 'Middle mode.',
-    contextWindow: 256000,
-    maxTokens: 16000,
+    contextWindow: 128000,
+    maxTokens: 8000,
   },
   {
     id: 'fast',
     name: 'Quick Fast',
     description: 'Smallest and quickest mode, for light turns.',
-    contextWindow: 256000,
-    maxTokens: 16000,
+    contextWindow: 128000,
+    maxTokens: 8000,
   },
 ]
 
@@ -158,7 +169,35 @@ export class QuickAdapter {
    * retry policy.
    */
   async * stream(options) {
-    yield* this.streamAttempt(options, null)
+    try {
+      yield* this.streamAttempt(options, null)
+    } catch (error) {
+      if (error?.name === 'LlmError') throw error
+      if (options.signal?.aborted) throw llmError('Amazon Quick request aborted', 'ABORTED')
+      // An error thrown by the body reader is a dropped connection, not a
+      // finished answer: report it as incomplete so the turn is not recorded
+      // as a success with whatever had streamed so far.
+      throw llmError(`Amazon Quick stream was interrupted: ${error?.message ?? error}`, 'INCOMPLETE')
+    }
+  }
+
+  /**
+   * Ask the pool for another account after a quota failure.
+   *
+   * The account that just failed is recorded in `attempted` — shared with the
+   * retry — so the pool skips it and the walk stays bounded. Reports whether
+   * the active account actually changed.
+   *
+   * @returns true when a different account took over.
+   */
+  async rotateAfterQuota(attempted) {
+    if (!this.options.rotateOnQuota) return false
+    const failedId = await this.options.currentAccountId?.()
+    if (failedId) attempted.add(failedId)
+    const next = await this.options.rotateOnQuota({ attempted })
+    if (!next) return false
+    const nextId = await this.options.currentAccountId?.()
+    return !nextId || nextId !== failedId
   }
 
   /**
@@ -179,18 +218,20 @@ export class QuickAdapter {
     // The attachment service owns the bytes, so they are read here, once per
     // stream, before the message is serialized.
     const messages = await toMessages(options, this.options.readImage)
+    // `max_completion_tokens`, `temperature` and `stop` are deliberately absent:
+    // the bridge's chat layer (0.3.19) does not parse them, so sending them
+    // would only make DSH settings look effective when they are not. The
+    // upstream Quick agent decides output length itself.
     const body = {
       model: model.id,
       stream: true,
       stream_options: { include_usage: true },
       messages,
-      max_completion_tokens: options.maxTokens ?? model.maxTokens,
     }
     const tools = toTools(options.tools)
     if (tools) body.tools = tools
     const effort = toEffort(options.reasoningEffort)
     if (effort) body.reasoning_effort = effort
-    if (typeof options.temperature === 'number') body.temperature = options.temperature
 
     const headers = {
       'content-type': 'application/json',
@@ -218,17 +259,9 @@ export class QuickAdapter {
       // A pool is for exactly this: an account that ran out of quota is
       // replaced by another one, and the turn is asked again. Only when no
       // untried account is left does the quota failure reach the user.
-      if (this.options.rotateOnQuota && isQuotaFailure(response.status, text)) {
-        const failedId = await this.options.currentAccountId?.()
-        if (failedId) attempted.add(failedId)
-        const next = await this.options.rotateOnQuota({ attempted })
-        if (next) {
-          const nextId = await this.options.currentAccountId?.()
-          if (!nextId || nextId !== failedId) {
-            yield* this.streamAttempt(options, attempted)
-            return
-          }
-        }
+      if (isQuotaFailure(response.status, text) && await this.rotateAfterQuota(attempted)) {
+        yield* this.streamAttempt(options, attempted)
+        return
       }
       throw llmError(
         `Amazon Quick bridge answered HTTP ${response.status}: ${summarize(text)}`,
@@ -256,6 +289,9 @@ export class QuickAdapter {
     const calls = new Map()
     let usage
     let finish
+    // Whether anything has been handed to the harness already. A quota error
+    // reported inside the stream is only retryable while nothing has.
+    let emitted = false
 
     for await (const bytes of response.body) {
       buffer += decoder.decode(bytes, { stream: true })
@@ -281,10 +317,19 @@ export class QuickAdapter {
           if (chunk.error) {
             const message = summarize(JSON.stringify(chunk.error))
             const codeName = typeof chunk.error.code === 'string' ? chunk.error.code : ''
-            throw llmError(
-              `Amazon Quick stream failed: ${message}`,
-              /quota|usage.?limit/i.test(`${codeName} ${message}`) ? 'QUOTA' : 'SERVER',
-            )
+            const quota = /quota|usage.?limit|allowance is used up/i.test(`${codeName} ${message}`)
+            // A quota failure can arrive after the stream opened: the bridge
+            // answers the request first and only then reads the account's
+            // allowance. While nothing has been handed to the harness yet it is
+            // the same situation as a 429 before the stream — switch the
+            // account and ask again. Once text has streamed, switching would
+            // duplicate or truncate an answer already on screen, so the error
+            // stands.
+            if (quota && !emitted && await this.rotateAfterQuota(attempted)) {
+              yield* this.streamAttempt(options, attempted)
+              return
+            }
+            throw llmError(`Amazon Quick stream failed: ${message}`, quota ? 'QUOTA' : 'SERVER')
           }
           if (chunk.usage) usage = chunk.usage
           const choice = chunk.choices?.[0]
@@ -300,6 +345,7 @@ export class QuickAdapter {
               }
               yield { type: 'block-start', index, blockType: 'reasoning' }
               blockType = 'reasoning'
+              emitted = true
             }
             blockText += delta.reasoning_content
             yield { type: 'reasoning-delta', index, text: delta.reasoning_content }
@@ -313,6 +359,7 @@ export class QuickAdapter {
               }
               yield { type: 'block-start', index, blockType: 'text' }
               blockType = 'text'
+              emitted = true
             }
             blockText += delta.content
             yield { type: 'text-delta', index, text: delta.content }
@@ -327,6 +374,14 @@ export class QuickAdapter {
           if (choice.finish_reason) finish = choice.finish_reason
         }
       }
+    }
+
+    // A stream that ends without a finish_reason was cut off (connection
+    // dropped, bridge died, upstream cancelled): never present half an answer
+    // as a complete one. The bridge always sends a finish_reason on a normal
+    // turn, including one that ends in tool calls.
+    if (finish === undefined) {
+      throw llmError('Amazon Quick stream ended before the reply was complete', 'INCOMPLETE')
     }
 
     if (blockType !== null) {

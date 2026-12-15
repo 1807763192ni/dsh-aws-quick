@@ -110,14 +110,19 @@ export function accountLabel() {
 }
 
 /**
- * One readiness check. A bridge that answers /health without a key is not
- * ready to serve; the key check happens on real requests instead, so this
- * stays a single unauthenticated GET.
+ * One readiness check.
+ *
+ * The body has to name the bridge. A plain 200 is not enough: any other
+ * program that happens to hold the port — a dev server, another app's proxy —
+ * would otherwise be taken for the bridge and then fail every request with
+ * unhelpful 404s. `/health` is unauthenticated, so this stays a single GET.
  */
 async function healthy(base, signal) {
   try {
     const response = await fetch(`${base}/health`, { signal })
-    return response.ok
+    if (!response.ok) return false
+    const body = await response.json().catch(() => null)
+    return body?.ok === true && body?.name === 'magpie-aws-quick-bridge'
   } catch {
     return false
   }

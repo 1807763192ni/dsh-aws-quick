@@ -5,16 +5,16 @@
 原先是手工拼的一套：一个桥进程 + 一个 supervisor + 一个计划任务 + 手改 `cordis.patch.yml`。现在是**一个插件**，装上就用，不用碰配置文件，不用建计划任务。
 
 - 仓库：<https://github.com/1807763192ni/dsh-aws-quick>
-- 下载安装包：到 [Releases](https://github.com/1807763192ni/dsh-aws-quick/releases) 取 `dsh-aws-quick-2.0.0.tgz`
+- 下载安装包：到 [Releases](https://github.com/1807763192ni/dsh-aws-quick/releases) 取 `dsh-aws-quick-2.0.1.tgz`
 
 ## 给朋友：怎么装
 
 前提：这台电脑有 DSH，并且有他自己的 Amazon Quick 账号。
 
-从 [Releases](https://github.com/1807763192ni/dsh-aws-quick/releases) 下载 `dsh-aws-quick-2.0.0.tgz`，或者直接克隆本仓库，然后：
+从 [Releases](https://github.com/1807763192ni/dsh-aws-quick/releases) 下载 `dsh-aws-quick-2.0.1.tgz`，或者直接克隆本仓库，然后：
 
 ```sh
-dsh plugin --profile <profile 名> add dsh-aws-quick-2.0.0.tgz
+dsh plugin --profile <profile 名> add dsh-aws-quick-2.0.1.tgz
 ```
 
 桌面版没有全局 `dsh` 命令的话，看 [`发给AI装.md`](./发给AI装.md)：那是写给 AI 的安装说明，连同 tgz 一起发给它，照着做就行。
@@ -68,7 +68,7 @@ dsh plugin --profile <profile 名> add dsh-aws-quick-2.0.0.tgz
 - 插件启动 → 桥起来 → `/health` 200
 - 纯文本对话、流式输出、token 统计
 - 工具调用完整往返（模型调工具 → 喂回结果 → 继续作答）
-- 图片读入（模型读出了图上的文字）
+- 图片读入（图片字节从 DSH 的附件服务读出后转成 base64 data URL 发给桥，模型读出了图上的文字）
 - 杀掉桥进程 → 下一次请求自动重拉 → 成功
 - 卸载/重载插件不残留端口
 - 账号池：加入、切换、移除、旧单账号自动并入
@@ -76,14 +76,23 @@ dsh plugin --profile <profile 名> add dsh-aws-quick-2.0.0.tgz
 - 设置页路由的 loopback / 跨源检查
 - **设置页在真实 DSH 里用过了**：登录（含取消重来）、账号池列表、切换/移除账号、启动时路由 404 的修复
 
-## 没验证 / 已知限制
+自动测试：`npm test`（Node 内置 test runner，无需额外依赖），覆盖 SSE 正常流 / 截断 / 推理与正文交错、错误帧、换号上限、账号池 token 收割、路由的来源检查、登录子进程的成功 / 失败 / 取消 / 超时。
 
-- **图片支持**：已接入。图片字节从 DSH 的附件服务读出后转成 base64 data URL 发给桥，模型可以正常读图。实测模型能读出图上的文字。
-- **上下文窗口是名义值**：Smart 报 512k、其余 256k。桥受 Amazon Quick 单条消息 64 KB 限制，会把长内容裁短或转附件。
+## 已知限制
+
+- **上下文窗口按有效值报 128k**：桥要把一轮请求塞进 Amazon Quick 的单条消息（默认 63,000 字节，超了会被裁短或转成附件；多轮上下文主要靠 Quick 侧的 thread 延续）。模型层名义窗口大得多（桥自己的清单写的是 1M，来自 Quick 每轮回报的 usage）。之前报 512k/256k，DSH 会等到那么大才压缩；128k 是 DSH 自带 compaction-basic 在默认 64k headroom 下还能正常工作的最小档附近，也更接近 63 KB 帧的真实容量。会话再长请手动压缩或新开。
+- **maxTokens / temperature 不生效**：桥的 chat 层（0.3.19）不解析这两个字段，实际输出长度由上游 Quick 决定。插件现在不再把它们发给桥，免得 DSH 里的设置看起来生效。
 - **首字延迟**：短请求约 10 秒，很长的请求 20 秒以上。
 - **推理档位**：只开放 `off/low/medium/high`，因为桥不认识的档位会一律变成 high。
-- **推理文本不显示**：桥不往回传 `reasoning_content`，所以设置 reasoning effort 只影响上游思考强度，界面上看不到“思考过程”。
+- **推理文本**：桥会把上游给的 `reasoning_content` 透传出来，插件也按块映射；但实测这个账号的 Quick 没有返回过它，所以界面上看不到“思考过程”。上游哪天给了，会自动显示。
+- **依赖锁在 `magpie-aws-quick-bridge@0.3.19`**：登录靠它的命令行（`login --no-open`）在子进程里完成，插件不引用它的内部文件；升级桥版本前先跑 `npm test` 和一次真登录。
+
+## 说明
+
+- 非官方项目，与 Amazon / AWS 没有关系。
+- 账号池里的账号都应该是你自己的；额度用尽后换到另一个你自己的账号重试，不是共享账号或绕过额度。
+- 使用请遵守 Amazon Quick 的服务条款。
 
 ## 许可
 
-本插件 MIT。依赖的 `magpie-aws-quick-bridge` 是 GPL-3.0，它以独立进程方式被调用，不链接进本插件。
+本插件 MIT。依赖的 `magpie-aws-quick-bridge` 是 GPL-3.0：桥以独立进程运行（`serve`），登录也通过它的命令行（`login --no-open`）在子进程里完成，插件进程不 import 任何桥的代码，不链接进本插件。
