@@ -1,7 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { QuickAdapter, toMessages, toUsage } from '../src/adapter.js'
+
+// Keep the settings file away from the real home so these tests never depend
+// on what the local user saved.
+const home = mkdtempSync(join(tmpdir(), 'aq-adapter-'))
+process.env.AWS_QUICK_BRIDGE_HOME = home
 
 const sse = payload => `data: ${typeof payload === 'string' ? payload : JSON.stringify(payload)}\n\n`
 const delta = (delta, finish = null) => ({ choices: [{ index: 0, delta, finish_reason: finish }] })
@@ -266,6 +274,27 @@ test('model metadata reports the effective window, not the nominal one', async (
     assert.ok(info.defaultMaxTokens < info.context.contextWindow)
     assert.deepEqual(info.reasoning.efforts.map(e => e.id), ['off', 'low', 'medium', 'high'])
   }
+})
+
+test('the context window follows the saved setting', async () => {
+  const adapter = adapterFor('http://127.0.0.1:1')
+  const write = contextWindow => writeFileSync(join(home, 'plugin-settings.json'), JSON.stringify({ contextWindow }))
+
+  write(512000)
+  let info = await adapter.resolveModel('aws-quick', 'smart')
+  assert.equal(info.context.contextWindow, 512000)
+  assert.equal(info.defaultMaxTokens, 16000)
+
+  // A small window caps the output reservation below the window.
+  write(32000)
+  info = await adapter.resolveModel('aws-quick', 'smart')
+  assert.equal(info.context.contextWindow, 32000)
+  assert.equal(info.defaultMaxTokens, 8000)
+
+  // A bad value falls back to the default instead of breaking the route.
+  write('wide')
+  info = await adapter.resolveModel('aws-quick', 'fast')
+  assert.equal(info.context.contextWindow, 128000)
 })
 
 test('toMessages turns harness blocks into an OpenAI transcript', async () => {

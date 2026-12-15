@@ -17,6 +17,9 @@ import { bridgeBase, bridgeKey, waitForBridge } from './bridge.js'
 import {
   activateAccount, listPool, removeAccount, upsertAccount,
 } from './pool.js'
+import {
+  DEFAULT_CONTEXT_WINDOW, MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW, readSettings, writeSettings,
+} from './settings.js'
 
 /** Base path all of this plugin's routes share. */
 export const ROUTE_PREFIX = '/plugins/dsh-aws-quick'
@@ -197,6 +200,7 @@ export function registerPoolRoutes(ctx, hooks = {}) {
     route('pool/cancel', ['POST']),
     route('pool/activate', ['POST']),
     route('pool/remove', ['POST']),
+    route('settings', ['GET', 'POST']),
   ]
 }
 
@@ -230,6 +234,29 @@ async function handle(name, req, res, log, hooks = {}) {
       signInUrl: signInUrl || undefined,
       signInError: lastSignInError || undefined,
     })
+    return
+  }
+
+  if (name === 'settings') {
+    const limits = {
+      defaultContextWindow: DEFAULT_CONTEXT_WINDOW,
+      minContextWindow: MIN_CONTEXT_WINDOW,
+      maxContextWindow: MAX_CONTEXT_WINDOW,
+    }
+    if (req.method === 'GET') {
+      json(res, 200, { ...readSettings(), ...limits })
+      return
+    }
+    const body = await readBody(req)
+    if (body.contextWindow === undefined) return json(res, 400, { error: 'missing contextWindow' })
+    try {
+      const next = writeSettings({ contextWindow: Number(body.contextWindow) })
+      log(`context window set to ${next.contextWindow}`)
+      json(res, 200, { ...next, ...limits })
+    } catch (error) {
+      // An out-of-range value is the user's typo, not a fault of the host.
+      json(res, 400, { error: String(error?.message ?? error) })
+    }
     return
   }
 

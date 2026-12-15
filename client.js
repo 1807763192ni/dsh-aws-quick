@@ -34,6 +34,10 @@ window.__ModuleLoader__.load({
         poolNote: '当前使用的账号负责回答请求。它额度用尽时，会自动换池里另一个账号重试。',
         bridgeDown: '本地桥接进程还没起来。它随插件启动，稍等几秒；一直不行看插件日志。',
         failed: '操作失败',
+        contextTitle: '上下文窗口（token）',
+        contextCurrent: '当前',
+        contextSave: '保存',
+        contextHint: 'DSH 按这个数字决定什么时候压缩上下文。桥把一轮塞进 Quick 的单条消息（默认 63 KB），默认 128000，可调范围 32000–1000000。设太大时 DSH 来不及压缩，旧轮次会被桥裁掉或转成附件。',
       },
       en: {
         nav: 'Amazon Quick',
@@ -57,6 +61,10 @@ window.__ModuleLoader__.load({
         poolNote: 'The active account answers requests. When it runs out of quota, another account in the pool is tried.',
         bridgeDown: 'The local bridge is not running yet. It starts with the plugin — wait a moment, or check the plugin log.',
         failed: 'Action failed',
+        contextTitle: 'Context window (tokens)',
+        contextCurrent: 'Current',
+        contextSave: 'Save',
+        contextHint: 'DSH uses this number to decide when to compact. The bridge packs a turn into one Quick message (63 KB by default), so the default is 128000; range 32000–1000000. Set too high, DSH compacts too late and the bridge shortens or attaches older turns.',
       },
     }
 
@@ -92,6 +100,7 @@ window.__ModuleLoader__.load({
       row: { display: 'flex', alignItems: 'center', gap: 10 },
       label: { fontSize: 13, fontWeight: 600 },
       hint: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' },
+      input: { padding: '6px 10px', borderRadius: 8, border: '1px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'var(--dsw-alias-label-primary)', fontSize: 13, width: 140 },
       button: { padding: '6px 12px', borderRadius: 8, border: '1px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'var(--dsw-alias-label-primary)', fontSize: 13, cursor: 'pointer' },
       // A primary button must use the token the host's own primary buttons
       // use. `brand-primary` is a brand accent, not a button fill: in the
@@ -120,6 +129,8 @@ window.__ModuleLoader__.load({
       const [error, setError] = useState('')
       const [busy, setBusy] = useState(false)
       const [signInUrl, setSignInUrl] = useState('')
+      const [contextWindow, setContextWindow] = useState(null)
+      const [contextInput, setContextInput] = useState('')
       // `t` comes from the slot's `inject` (ctx.locale.bind(namespace)).
       // If a host ever hands it undefined, fall back to the English copy.
       const tt = (key) => {
@@ -148,6 +159,20 @@ window.__ModuleLoader__.load({
 
       useEffect(() => { refresh() }, [refresh])
 
+      const refreshSettings = useCallback(async () => {
+        try {
+          const response = await fetch(url('settings'), { headers: { accept: 'application/json' } })
+          if (!response.ok) return
+          const next = await response.json()
+          if (Number.isInteger(next.contextWindow)) {
+            setContextWindow(next.contextWindow)
+            setContextInput(String(next.contextWindow))
+          }
+        } catch {}
+      }, [])
+
+      useEffect(() => { refreshSettings() }, [refreshSettings])
+
       // Poll while a sign-in is running or while the bridge is still coming up.
       useEffect(() => {
         const pending = state?.signInPending
@@ -170,6 +195,15 @@ window.__ModuleLoader__.load({
           setBusy(false)
         }
       }
+
+      const saveContext = () => act(async () => {
+        const saved = await post('settings', { contextWindow: Number(contextInput) })
+        if (Number.isInteger(saved.contextWindow)) {
+          setContextWindow(saved.contextWindow)
+          setContextInput(String(saved.contextWindow))
+        }
+        await refreshSettings()
+      })
 
       if (state === null) {
         return h('div', { style: style.section },
@@ -236,6 +270,35 @@ window.__ModuleLoader__.load({
             h('div', { style: { marginTop: 4, wordBreak: 'break-all', fontSize: 12 } }, signInUrl),
           ) : null,
           h('p', { style: style.hint }, tt('poolNote')),
+        ),
+
+        // --- context window: the one number the plugin reports to DSH as
+        // model capacity, and the one the user may want to tune per machine
+        h('div', { style: { ...style.card, gap: 8 } },
+          h('div', { style: style.row },
+            h('span', { style: { ...style.label, ...style.grow } }, tt('contextTitle')),
+            h('span', { style: style.hint }, contextWindow === null ? '' : `${tt('contextCurrent')} ${contextWindow}`),
+          ),
+          h('div', { style: style.row },
+            h('input', {
+              type: 'number',
+              inputMode: 'numeric',
+              min: 32000,
+              max: 1000000,
+              step: 1000,
+              value: contextInput,
+              disabled: busyNow,
+              style: style.input,
+              'aria-label': tt('contextTitle'),
+              onChange: event => setContextInput(event.target.value),
+            }),
+            h('button', {
+              style: style.primary,
+              disabled: busyNow || contextInput === '',
+              onClick: saveContext,
+            }, tt('contextSave')),
+          ),
+          h('p', { style: style.hint }, tt('contextHint')),
         ),
       )
     }

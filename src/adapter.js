@@ -15,6 +15,8 @@
  * `message`, and `code` is what maps a failure onto a retry decision.
  */
 
+import { readSettings } from './settings.js'
+
 /** An error shaped the way the harness reads provider failures. */
 export function llmError(message, code) {
   const error = new Error(message)
@@ -23,38 +25,24 @@ export function llmError(message, code) {
   return error
 }
 
-/**
- * What each Quick mode is, in the selector.
- *
- * `contextWindow` is the effective budget this route can be trusted with, not
- * the nominal model capacity. A turn has to fit one Amazon Quick message
- * (63,000 bytes by default — the bridge's `maxFrameBytes`); whenever the whole
- * conversation has to be resent (a new thread, a compaction) the bridge
- * shortens or attaches whatever does not fit. The nominal window is far larger
- * (the bridge publishes 1M), so 512k/256k made DSH wait far longer than the
- * frame can carry. 128k is the smallest round number that still leaves DSH's
- * compaction-basic a working threshold with its default 64k headroom.
- */
+/** What each Quick mode is, in the selector. */
 const MODELS = [
   {
     id: 'smart',
     name: 'Quick Smart',
     description: 'Strongest mode. On most accounts Claude Opus.',
-    contextWindow: 128000,
     maxTokens: 16000,
   },
   {
     id: 'balanced',
     name: 'Quick Balanced',
     description: 'Middle mode.',
-    contextWindow: 128000,
     maxTokens: 8000,
   },
   {
     id: 'fast',
     name: 'Quick Fast',
     description: 'Smallest and quickest mode, for light turns.',
-    contextWindow: 128000,
     maxTokens: 8000,
   },
 ]
@@ -143,6 +131,9 @@ export class QuickAdapter {
   async resolveModel(provider, model) {
     const entry = MODEL_BY_ID.get(model)
     if (!entry) throw llmError(`Amazon Quick has no model "${model}"`, 'UNKNOWN_MODEL')
+    // Read per call, not cached: a change on the settings page applies to the
+    // next request the harness resolves, without restarting DSH.
+    const contextWindow = readSettings().contextWindow
     return {
       provider,
       id: entry.id,
@@ -151,8 +142,10 @@ export class QuickAdapter {
       // `defaultMaxTokens` and `reasoning` — not the `callDefaults` spelling a
       // hand-built object suggests. A wrong name is silently dropped, which
       // leaves the route with no output cap and no reasoning levels.
-      context: { contextWindow: entry.contextWindow },
-      defaultMaxTokens: entry.maxTokens,
+      context: { contextWindow },
+      // The output reservation has to stay below the window, or the harness's
+      // compaction cannot compute a message budget for it.
+      defaultMaxTokens: Math.min(entry.maxTokens, Math.max(1000, Math.floor(contextWindow / 4))),
       reasoning: { efforts: REASONING_EFFORTS },
       inputModalities: ['text', 'image'],
     }

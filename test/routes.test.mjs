@@ -71,6 +71,7 @@ test('the settings routes are registered under the plugin prefix', () => {
     '/plugins/dsh-aws-quick/pool/cancel',
     '/plugins/dsh-aws-quick/pool/login',
     '/plugins/dsh-aws-quick/pool/remove',
+    '/plugins/dsh-aws-quick/settings',
   ].sort())
 })
 
@@ -109,6 +110,30 @@ test('wrong methods and unknown ids are answered cleanly', async () => {
 
   const unknownRemove = await call('pool/remove', { method: 'POST', body: { id: 'nobody@example.com' } })
   assert.equal(unknownRemove.status, 404)
+})
+
+test('the context window setting can be read, written and validated', async () => {
+  const initial = await call('settings')
+  assert.equal(initial.status, 200)
+  assert.equal(initial.body.contextWindow, 128000)
+  assert.deepEqual({
+    default: initial.body.defaultContextWindow,
+    min: initial.body.minContextWindow,
+    max: initial.body.maxContextWindow,
+  }, { default: 128000, min: 32000, max: 1000000 })
+
+  const saved = await call('settings', { method: 'POST', body: { contextWindow: 64000 } })
+  assert.equal(saved.status, 200)
+  assert.equal(saved.body.contextWindow, 64000)
+  assert.equal((await call('settings')).body.contextWindow, 64000)
+
+  assert.equal((await call('settings', { method: 'POST', body: { contextWindow: 1000 } })).status, 400)
+  const notNumber = await call('settings', { method: 'POST', body: { contextWindow: 'lots' } })
+  assert.equal(notNumber.status, 400)
+  assert.equal((await call('settings', { method: 'POST', body: {} })).status, 400)
+
+  // Put the file back so the rest of the suite sees the default.
+  assert.equal((await call('settings', { method: 'POST', body: { contextWindow: 128000 } })).status, 200)
 })
 
 test('disposing removes every route', () => {

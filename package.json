@@ -1,6 +1,6 @@
 {
   "name": "dsh-aws-quick",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "Amazon Quick (AWS Quick / QuickWork) account as a DeepSeek Harness model provider: own sign-in, automatic token renewal, bridge process managed by the plugin.",
   "type": "module",
   "license": "MIT",

@@ -1,6 +1,6 @@
 # 交接说明：把这个插件装进 DeepSeek Harness
 
-这段话是给 AI 看的。收到 `dsh-aws-quick-2.0.1.tgz` 的人，把整段内容连同那个文件一起发给 AI 助手，让它照着做。
+这段话是给 AI 看的。收到 `dsh-aws-quick-2.1.0.tgz` 的人，把整段内容连同那个文件一起发给 AI 助手，让它照着做。
 
 ---
 
@@ -113,12 +113,12 @@ dsh plugin --help
 pnpm 就绪后：
 
 ```sh
-dsh plugin --profile <profile名> add dsh-aws-quick-2.0.1.tgz
+dsh plugin --profile <profile名> add dsh-aws-quick-2.1.0.tgz
 ```
 
 会联网下载它依赖的桥接程序，几十秒。
 
-**成功的标志**：输出里有 `+ dsh-aws-quick 2.0.1`，并且 `Done in ... using pnpm`，没有红字。
+**成功的标志**：输出里有 `+ dsh-aws-quick 2.1.0`，并且 `Done in ... using pnpm`，没有红字。
 
 装完可以列一下确认：
 
@@ -148,7 +148,7 @@ ls <profile目录>/node_modules    # 应该有 dsh-aws-quick 和 magpie-aws-quic
 
 ### 7. 登录
 
-**现在有设置页了**：打开 **设置 → Amazon Quick**，那里可以登录、看账号池、切换或移除账号。这是推荐方式——不用让模型代劳。
+**现在有设置页了**：打开 **设置 → Amazon Quick**，那里可以登录、看账号池、切换或移除账号，还能调上下文窗口。这是推荐方式——不用让模型代劳。
 
 打开设置页后：
 
@@ -156,6 +156,7 @@ ls <profile目录>/node_modules    # 应该有 dsh-aws-quick 和 magpie-aws-quic
 - 登完回来，设置页会自动刷新，账号出现在列表里
 - 登录进行中按钮会变成 **等待浏览器里完成…**。**关掉浏览器或不想等了，点它就能取消**，然后可以重新登录
 - 列表里点 **使用** 切换当前使用中的账号；点 **移除** 移除
+- 最下面有 **上下文窗口（token）**，默认 128000，可改（32000–1000000），改完点 **保存**，对下一次请求生效，不用重启。设太大 DSH 压缩会太晚，桥会先裁旧轮次
 
 如果设置页打不开或用户更习惯用对话，也可以让模型调 `aws_quick_account` 工具：
 

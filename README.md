@@ -5,16 +5,16 @@
 原先是手工拼的一套：一个桥进程 + 一个 supervisor + 一个计划任务 + 手改 `cordis.patch.yml`。现在是**一个插件**，装上就用，不用碰配置文件，不用建计划任务。
 
 - 仓库：<https://github.com/1807763192ni/dsh-aws-quick>
-- 下载安装包：到 [Releases](https://github.com/1807763192ni/dsh-aws-quick/releases) 取 `dsh-aws-quick-2.0.1.tgz`
+- 下载安装包：到 [Releases](https://github.com/1807763192ni/dsh-aws-quick/releases) 取 `dsh-aws-quick-2.1.0.tgz`
 
 ## 给朋友：怎么装
 
 前提：这台电脑有 DSH，并且有他自己的 Amazon Quick 账号。
 
-从 [Releases](https://github.com/1807763192ni/dsh-aws-quick/releases) 下载 `dsh-aws-quick-2.0.1.tgz`，或者直接克隆本仓库，然后：
+从 [Releases](https://github.com/1807763192ni/dsh-aws-quick/releases) 下载 `dsh-aws-quick-2.1.0.tgz`，或者直接克隆本仓库，然后：
 
 ```sh
-dsh plugin --profile <profile 名> add dsh-aws-quick-2.0.1.tgz
+dsh plugin --profile <profile 名> add dsh-aws-quick-2.1.0.tgz
 ```
 
 桌面版没有全局 `dsh` 命令的话，看 [`发给AI装.md`](./发给AI装.md)：那是写给 AI 的安装说明，连同 tgz 一起发给它，照着做就行。
@@ -34,6 +34,7 @@ dsh plugin --profile <profile 名> add dsh-aws-quick-2.0.1.tgz
 - **登录新账号按钮**：签入新账号时自动打开系统浏览器到 Amazon Quick 授权页，登完自动回到这里刷新
 - **登录进行中时按钮变成「等待浏览器里完成…」**，点一下可以取消这次登录（关掉浏览器后也能从这里重来）
 - **状态**：桥在不在跑、在用的账号是谁
+- **上下文窗口**：一个输入框，默认 128000，可改 32000–1000000，保存后对下一次请求 / 压缩生效，不用重启（存在 `~/.aws-quick-bridge/plugin-settings.json`）
 
 账号池行为：
 
@@ -80,7 +81,7 @@ dsh plugin --profile <profile 名> add dsh-aws-quick-2.0.1.tgz
 
 ## 已知限制
 
-- **上下文窗口按有效值报 128k**：桥要把一轮请求塞进 Amazon Quick 的单条消息（默认 63,000 字节，超了会被裁短或转成附件；多轮上下文主要靠 Quick 侧的 thread 延续）。模型层名义窗口大得多（桥自己的清单写的是 1M，来自 Quick 每轮回报的 usage）。之前报 512k/256k，DSH 会等到那么大才压缩；128k 是 DSH 自带 compaction-basic 在默认 64k headroom 下还能正常工作的最小档附近，也更接近 63 KB 帧的真实容量。会话再长请手动压缩或新开。
+- **上下文窗口是设置项**（默认 128k，设置页可调）：桥要把一轮请求塞进 Amazon Quick 的单条消息（默认 63,000 字节，超了会被裁短或转成附件；多轮上下文主要靠 Quick 侧的 thread 延续）。模型层名义窗口大得多（桥自己的清单写的是 1M，来自 Quick 每轮回报的 usage）。默认 128k 在 DSH 自带 compaction-basic（默认 64k headroom）还能工作的下限附近；调大意味着 DSH 更晚压缩、桥更早裁旧轮次，调小则压缩更频繁。
 - **maxTokens / temperature 不生效**：桥的 chat 层（0.3.19）不解析这两个字段，实际输出长度由上游 Quick 决定。插件现在不再把它们发给桥，免得 DSH 里的设置看起来生效。
 - **首字延迟**：短请求约 10 秒，很长的请求 20 秒以上。
 - **推理档位**：只开放 `off/low/medium/high`，因为桥不认识的档位会一律变成 high。
