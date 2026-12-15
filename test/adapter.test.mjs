@@ -297,6 +297,13 @@ test('the context window follows the saved setting', async () => {
   assert.equal(info.context.contextWindow, 128000)
 })
 
+test('imageRequestTarget carries the limits both DSH generations read', () => {
+  const adapter = adapterFor('http://127.0.0.1:1')
+  assert.deepEqual(adapter.imageRequestTarget('p', 'm', { width: 100, height: 50, bytes: 1234 }), {
+    width: 100, height: 50, maxBytes: 1234, maxImageBytes: 1234, imageTargetBytes: 1234,
+  })
+})
+
 test('toMessages turns harness blocks into an OpenAI transcript', async () => {
   const readImage = async ref => ref?.attachmentId === 'a1' ? { data: Buffer.from('x') } : null
   const messages = await toMessages({

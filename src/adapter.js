@@ -90,9 +90,20 @@ export class QuickAdapter {
    * The base class default passes the reference through unchanged; this is
    * that same answer, written out because a duck-typed adapter has to supply
    * it explicitly — the registry calls it for every image-bearing request.
+   *
+   * 0.2.2-rc.x reads `maxBytes`; 0.3.0-rc.2 reads `maxImageBytes` and
+   * `imageTargetBytes`. All three carry the same value (the whole image), so
+   * one object works on both: the bridge does its own resizing and the file
+   * size is only a constraint the harness needs to honour.
    */
   imageRequestTarget(_provider, _model, image) {
-    return { width: image.width, height: image.height, maxBytes: image.bytes }
+    return {
+      width: image.width,
+      height: image.height,
+      maxBytes: image.bytes,
+      maxImageBytes: image.bytes,
+      imageTargetBytes: image.bytes,
+    }
   }
 
   /**

@@ -1,6 +1,6 @@
 # 交接说明：把这个插件装进 DeepSeek Harness
 
-这段话是给 AI 看的。收到 `dsh-aws-quick-2.1.0.tgz` 的人，把整段内容连同那个文件一起发给 AI 助手，让它照着做。
+这段话是给 AI 看的。收到 `dsh-aws-quick-2.2.0.tgz` 的人，把整段内容连同那个文件一起发给 AI 助手，让它照着做。
 
 ---
 
@@ -113,12 +113,12 @@ dsh plugin --help
 pnpm 就绪后：
 
 ```sh
-dsh plugin --profile <profile名> add dsh-aws-quick-2.1.0.tgz
+dsh plugin --profile <profile名> add dsh-aws-quick-2.2.0.tgz
 ```
 
 会联网下载它依赖的桥接程序，几十秒。
 
-**成功的标志**：输出里有 `+ dsh-aws-quick 2.1.0`，并且 `Done in ... using pnpm`，没有红字。
+**成功的标志**：输出里有 `+ dsh-aws-quick 2.2.0`，并且 `Done in ... using pnpm`，没有红字。
 
 装完可以列一下确认：
 

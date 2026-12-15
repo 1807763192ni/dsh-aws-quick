@@ -5,16 +5,17 @@
 原先是手工拼的一套：一个桥进程 + 一个 supervisor + 一个计划任务 + 手改 `cordis.patch.yml`。现在是**一个插件**，装上就用，不用碰配置文件，不用建计划任务。
 
 - 仓库：<https://github.com/1807763192ni/dsh-aws-quick>
-- 下载安装包：到 [Releases](https://github.com/1807763192ni/dsh-aws-quick/releases) 取 `dsh-aws-quick-2.1.0.tgz`
+- 下载安装包：到 [Releases](https://github.com/1807763192ni/dsh-aws-quick/releases) 取 `dsh-aws-quick-2.2.0.tgz`
+- 支持的 DSH：`>=0.2.2-rc.3 <0.4.0-0`（实测 0.2.2-rc.5 和 0.3.0-rc.2；manifest 里的 `engines.dsh`）
 
 ## 给朋友：怎么装
 
 前提：这台电脑有 DSH，并且有他自己的 Amazon Quick 账号。
 
-从 [Releases](https://github.com/1807763192ni/dsh-aws-quick/releases) 下载 `dsh-aws-quick-2.1.0.tgz`，或者直接克隆本仓库，然后：
+从 [Releases](https://github.com/1807763192ni/dsh-aws-quick/releases) 下载 `dsh-aws-quick-2.2.0.tgz`，或者直接克隆本仓库，然后：
 
 ```sh
-dsh plugin --profile <profile 名> add dsh-aws-quick-2.1.0.tgz
+dsh plugin --profile <profile 名> add dsh-aws-quick-2.2.0.tgz
 ```
 
 桌面版没有全局 `dsh` 命令的话，看 [`发给AI装.md`](./发给AI装.md)：那是写给 AI 的安装说明，连同 tgz 一起发给它，照着做就行。
